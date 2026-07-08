@@ -1,0 +1,212 @@
+generator client {
+    provider        = "prisma-client-js"
+    previewFeatures = ["driverAdapters"]
+}
+
+datasource db {
+    provider  = "postgresql"
+    url       = env("DATABASE_URL")
+}
+
+enum Role {
+    ADMIN
+    OWNER
+    CLIENT
+}
+
+enum OrderStatus {
+    PENDING
+    PROCESSING
+    SHIPPED
+    DELIVERED
+    CANCELLED
+}
+
+enum Category {
+    PLANTS
+    SEEDS
+    ACCESSORIES
+    EQUIPMENTS
+    SAPPLINGS
+}
+
+// User Model: id, name, email, password, mobile, role, image, dob, cart (optional JSON string)
+model User {
+    id        String    @id @default(cuid())
+    name      String
+    email     String    @unique
+    password  String
+    mobile    String?
+    role      Role      @default(CLIENT)
+    image     String    @default("")
+    dob       DateTime?
+    cart      Json      @default("{}")
+    createdAt DateTime  @default(now())
+    updatedAt DateTime  @updatedAt
+
+    // Relations
+    ratings  Rating[]
+    Address  Address[]
+    store    Store?
+    orders   Order[]
+    wishlist Wishlist[]
+}
+
+// Address: userId, name, email, street, city, state, zip, country, phone
+model Address {
+    id        String   @id @default(cuid())
+    userId    String
+    name      String
+    email     String
+    street    String
+    city      String
+    state     String
+    zip       String
+    country   String
+    phone     String
+    createdAt DateTime @default(now())
+
+    // Relations
+    Order Order[]
+    user  User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// Store (Nursery): userId, name, username, email, contact, logo, description, address, status, isActive, registerPincode, inventoryPincodes
+model Store {
+    id                String   @id @default(cuid())
+    userId            String   @unique
+    name              String
+    description       String
+    username          String   @unique
+    address           String
+    registerPincode   String   @default("")
+    inventoryPincodes String[] @default([])
+    status            String   @default("pending") // pending, approved, rejected
+    isActive          Boolean  @default(false)
+    logo              String   @default("")
+    email             String
+    contact           String
+    createdAt         DateTime @default(now())
+    updatedAt         DateTime @updatedAt
+
+    Product Product[]
+    Order   Order[]
+    user    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// Product: bound to a specific storeId (nursery). Support variants as JSON, and categories as enum.
+model Product {
+    id          String   @id @default(cuid())
+    name        String
+    description String
+    mrp         Float
+    price       Float
+    images      String[]
+    category    Category
+    inStock     Boolean  @default(true)
+    storeId     String
+    variants    Json     @default("[]") // e.g. [{type: "potSize", value: "Small", priceModifier: 0}]
+    createdAt   DateTime @default(now())
+    updatedAt   DateTime @updatedAt
+
+    // Relations
+    store      Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
+    orderItems OrderItem[]
+    rating     Rating[]
+    wishlist   Wishlist[]
+}
+
+// Order: linked to both purchasing Client and partitioned by storeId (Nursery)
+model Order {
+    id            String      @id @default(cuid())
+    total         Float
+    status        OrderStatus @default(PENDING)
+    userId        String
+    storeId       String
+    addressId     String
+    isPaid        Boolean     @default(false)
+    paymentMethod String      @default("COD") // COD, STRIPE
+    shippingFee   Float       @default(0)
+    createdAt     DateTime    @default(now())
+    updatedAt     DateTime    @updatedAt
+    isCouponUsed  Boolean     @default(false)
+    coupon        Json        @default("{}")
+    orderItems    OrderItem[]
+
+    // Relations
+    user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+    store   Store   @relation(fields: [storeId], references: [id], onDelete: Cascade)
+    address Address @relation(fields: [addressId], references: [id], onDelete: Cascade)
+}
+
+// OrderItem: linked to Order and Product
+model OrderItem {
+    id        String @id @default(cuid())
+    orderId   String
+    productId String
+    quantity  Int
+    price     Float
+
+    // Relations
+    order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+    product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+// Rating & Review: Client ID to Product ID with rating (1-5) and review comment
+model Rating {
+    id        String   @id @default(cuid())
+    rating    Int
+    review    String
+    userId    String
+    productId String
+    createdAt DateTime @default(now())
+
+    // Relations
+    user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+    product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+// Wishlist: Client ID to Product ID bookmark
+model Wishlist {
+    id        String   @id @default(cuid())
+    userId    String
+    productId String
+    createdAt DateTime @default(now())
+
+    // Relations
+    user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+    product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+    @@unique([userId, productId])
+}
+
+// Coupon: code, description, discount, forNewUser, forMember, isPublic, expiresAt
+model Coupon {
+    code        String   @id
+    description String
+    discount    Float
+    forNewUser  Boolean
+    forMember   Boolean  @default(false)
+    isPublic    Boolean
+    expiresAt   DateTime
+    createdAt   DateTime @default(now())
+}
+
+// SupportTicket: Nursery support to Platform Admin
+model SupportTicket {
+    id        String   @id @default(cuid())
+    storeId   String
+    subject   String
+    message   String
+    status    String   @default("open") // open, resolved
+    createdAt DateTime @default(now())
+}
+
+// Report: Public feedback/issue reporting form
+model Report {
+    id        String   @id @default(cuid())
+    name      String
+    email     String
+    message   String
+    createdAt DateTime @default(now())
+}
